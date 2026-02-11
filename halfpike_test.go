@@ -24,15 +24,15 @@ func TestLexer(t *testing.T) {
 		{Type: ItemText, Val: "10.10.10.1+65406"},
 		{Type: ItemText, Val: "AS"},
 		{Type: ItemInt, Val: "17"},
-		{Type: ItemEOL, Val: "\n", lineNum: 1, raw: "\tPeer: 10.10.10.2+179 AS 22     Local: 10.10.10.1+65406 AS 17   \n"},
+		{Type: ItemEOL, Val: "\n", lineNum: 2, raw: "\tPeer: 10.10.10.2+179 AS 22     Local: 10.10.10.1+65406 AS 17   \n"},
 		{Type: ItemText, Val: "Type:"},
 		{Type: ItemText, Val: "External"},
 		{Type: ItemText, Val: "State:"},
 		{Type: ItemText, Val: "Established"},
 		{Type: ItemText, Val: "Flags:"},
 		{Type: ItemText, Val: "<Sync>"},
-		{Type: ItemEOL, Val: "\n", lineNum: 2, raw: "  Type: External    State: Established    Flags: <Sync>\n"},
-		{Type: ItemEOF, lineNum: 3, raw: ""},
+		{Type: ItemEOL, Val: "\n", lineNum: 3, raw: "  Type: External    State: Established    Flags: <Sync>\n"},
+		{Type: ItemEOF, lineNum: 4, raw: ""},
 	}
 
 	config := pretty.Config{
@@ -56,7 +56,7 @@ func TestLexer(t *testing.T) {
 func TestNext(t *testing.T) {
 	want := []Line{
 		{
-			LineNum: 1,
+			LineNum: 2,
 			Raw:     "\tPeer: 10.10.10.2+179 AS 22     Local: 10.10.10.1+65406 AS 17   \n",
 			Items: []Item{
 				{Type: ItemText, Val: "Peer:"},
@@ -71,7 +71,7 @@ func TestNext(t *testing.T) {
 			},
 		},
 		{
-			LineNum: 2,
+			LineNum: 3,
 			Raw:     "  Type: External    State: Established    Flags: <Sync>\n",
 			Items: []Item{
 				{Type: ItemText, Val: "Type:"},
@@ -84,7 +84,7 @@ func TestNext(t *testing.T) {
 			},
 		},
 		{
-			LineNum: 3,
+			LineNum: 4,
 			Raw:     "",
 			Items: []Item{
 				{Type: ItemEOF},
