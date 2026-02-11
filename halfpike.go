@@ -261,7 +261,7 @@ type rawInfo struct {
 }
 
 func untilEOF(l *lexer) stateFn {
-	lineNum := 1 
+	lineNum := 1
 	raw := strings.Builder{}
 
 	last := ItemUnknown
