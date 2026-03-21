@@ -2,6 +2,7 @@ package halfpike
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -208,7 +209,7 @@ func TestFindStart(t *testing.T) {
 			continue
 		}
 		if diff := pretty.Compare(test.want, got.Items); diff != "" {
-			t.Fatalf("TestFindStart(%s): -want/+got:\n%s", test.find, diff)
+			t.Fatalf("TestFindStart(%s): -want/+got:\n%s", test.desc, diff)
 		}
 	}
 }
@@ -321,7 +322,7 @@ func TestFindUntil(t *testing.T) {
 				continue
 			}
 			if diff := pretty.Compare(test.want, got.Items); diff != "" {
-				t.Fatalf("TestFindUntil(%s): -want/+got:\n%s", test.find, diff)
+				t.Fatalf("TestFindUntil(%s): -want/+got:\n%s", test.desc, diff)
 			}
 		} else {
 			got, until, err := p.FindUntil(test.find, test.until)
@@ -333,11 +334,11 @@ func TestFindUntil(t *testing.T) {
 			case err != nil:
 				continue
 			case until != test.wantUntil:
-				t.Fatalf("TestFindUntil(%s): got until == %v, want until == %v", test.desc, until, !until)
+				t.Fatalf("TestFindUntil(%s): got until == %v, want until == %v", test.desc, until, test.wantUntil)
 			}
 
 			if diff := pretty.Compare(test.want, got.Items); diff != "" {
-				t.Fatalf("TestFindUntil(%s): -want/+got:\n%s", test.find, diff)
+				t.Fatalf("TestFindUntil(%s): -want/+got:\n%s", test.desc, diff)
 			}
 		}
 	}
@@ -374,6 +375,163 @@ func TestRegressionRawStartsWithCarriageReturn(t *testing.T) {
 	}
 }
 
+func TestError(t *testing.T) {
+	p, err := newParser(str)
+	if err != nil {
+		panic(err)
+	}
+
+	tests := []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{
+			name:    "Success: no error set",
+			err:     nil,
+			wantErr: false,
+		},
+		{
+			name:    "Error: error is set",
+			err:     fmt.Errorf("some error"),
+			wantErr: true,
+		},
+	}
+
+	for _, test := range tests {
+		p.err = nil
+		got := p.Error(test.err)
+		if got != nil {
+			t.Errorf("TestError(%s): got ParseFn == non-nil, want ParseFn == nil", test.name)
+		}
+		switch {
+		case p.HasError() == nil && test.wantErr:
+			t.Errorf("TestError(%s): got err == nil, want err != nil", test.name)
+			continue
+		case p.HasError() != nil && !test.wantErr:
+			t.Errorf("TestError(%s): got err == %s, want err == nil", test.name, p.HasError())
+			continue
+		case p.HasError() != nil:
+			continue
+		}
+	}
+}
+
+func TestErrorf(t *testing.T) {
+	p, err := newParser(str)
+	if err != nil {
+		panic(err)
+	}
+
+	tests := []struct {
+		name    string
+		str     string
+		args    []any
+		wantMsg string
+	}{
+		{
+			name:    "Error: simple message",
+			str:     "something went wrong",
+			wantMsg: "something went wrong",
+		},
+		{
+			name:    "Error: formatted message",
+			str:     "line %d: unexpected %s",
+			args:    []any{42, "token"},
+			wantMsg: "line 42: unexpected token",
+		},
+	}
+
+	for _, test := range tests {
+		p.err = nil
+		got := p.Errorf(test.str, test.args...)
+		if got != nil {
+			t.Errorf("TestErrorf(%s): got ParseFn == non-nil, want ParseFn == nil", test.name)
+		}
+		switch {
+		case p.HasError() == nil:
+			t.Errorf("TestErrorf(%s): got err == nil, want err != nil", test.name)
+			continue
+		case p.HasError().Error() != test.wantMsg:
+			t.Errorf("TestErrorf(%s): got err == %s, want err == %s", test.name, p.HasError(), test.wantMsg)
+		}
+	}
+}
+
+func TestReset(t *testing.T) {
+	first := "hello world\n"
+	second := "foo bar\n"
+
+	p, err := newParser(first)
+	if err != nil {
+		panic(err)
+	}
+	go p.lex.run()
+
+	// Consume the first input fully.
+	for line := p.Next(); ; line = p.Next() {
+		if p.EOF(line) {
+			break
+		}
+	}
+
+	// Reset with new input and lex again.
+	if err := p.Reset(second); err != nil {
+		t.Fatalf("TestReset: got err == %s, want err == nil", err)
+	}
+	go p.lex.run()
+
+	line := p.Next()
+	if p.EOF(line) {
+		t.Fatalf("TestReset: first line after reset was EOF, want data line")
+	}
+
+	wantItems := []Item{
+		{Type: ItemText, Val: "foo"},
+		{Type: ItemText, Val: "bar"},
+		{Type: ItemEOL, Val: "\n"},
+	}
+
+	if diff := pretty.Compare(wantItems, line.Items); diff != "" {
+		t.Errorf("TestReset: -want/+got:\n%s", diff)
+	}
+
+	// Verify we reach EOF with no leftover lines from the first input.
+	line = p.Next()
+	if !p.EOF(line) {
+		t.Errorf("TestReset: expected EOF after first line of new input, got: %v", line)
+	}
+
+	// Set an error, then reset and verify the error is cleared.
+	p.Error(fmt.Errorf("previous parse error"))
+	if p.HasError() == nil {
+		t.Fatalf("TestReset: got err == nil after Error(), want err != nil")
+	}
+
+	if err := p.Reset(second); err != nil {
+		t.Fatalf("TestReset: got err == %s, want err == nil", err)
+	}
+
+	if p.HasError() != nil {
+		t.Errorf("TestReset: got err == %s after Reset(), want err == nil", p.HasError())
+	}
+
+	// Verify p.pos is reset so Next/Backup work correctly on new input.
+	go p.lex.run()
+
+	line = p.Next()
+	if p.EOF(line) {
+		t.Fatalf("TestReset: first line after second reset was EOF, want data line")
+	}
+
+	// Backup should return the first line of the new input, not panic
+	// or return stale data from a previous parse.
+	backed := p.Backup()
+	if diff := pretty.Compare(wantItems, backed.Items); diff != "" {
+		t.Errorf("TestReset: Backup after reset -want/+got:\n%s", diff)
+	}
+}
+
 // TestRegressionEOLOnLastLine tests a bug where if we have a EOF after a single character in a line,
 // that the item comes out as a single item with type EOF, where it should be two items with EOF at the end.
 func TestRegressionEOLOnLastLine(t *testing.T) {
@@ -393,12 +551,12 @@ text :=`a
 	}
 
 	l := newLexer(context.Background(), text, untilEOF)
-        go l.run()
+	go l.run()
 
-        got := []Item{}
-        for item := range l.items {
-                got = append(got, item)
-        }
+	got := []Item{}
+	for item := range l.items {
+		got = append(got, item)
+	}
 
 	if diff := config.Compare(want, got); diff != "" {
 		t.Errorf("TestRegressionEOLOnLastLine: -want/+got:\n%s", diff)

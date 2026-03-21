@@ -269,9 +269,9 @@ func (b *BGPNeighbors) findPeer(ctx context.Context, p *Parser) ParseFn {
 	rec.LocalPort = uint32(port)
 
 	// Get local AS.
-	as, err = line.Items[peerASNum].ToInt()
+	as, err = line.Items[localASNum].ToInt()
 	if err != nil {
-		return p.Errorf("could not retrieve the peer AS num from: %#+v", line)
+		return p.Errorf("could not retrieve the local AS num from: %#+v", line)
 	}
 	rec.LocalAS = as
 

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"reflect"
 	"strconv"
 	"strings"
@@ -71,13 +70,10 @@ func (i Item) HasSuffix(suffix string) bool {
 
 // Capitalized indicates the first letter is capitalized.
 func (i Item) Capitalized() bool {
-	if i.Type != ItemText {
+	if i.Type != ItemText || len(i.Val) == 0 {
 		return false
 	}
-	if strings.ToUpper(i.Val) == i.Val {
-		return true
-	}
-	return false
+	return unicode.IsUpper(rune(i.Val[0]))
 }
 
 // StartsWithLetter indicates if the text begins with a letter.
@@ -155,7 +151,7 @@ func (i Item) OnlyHas(letters, numbers bool, others ...rune) bool {
 
 func (i Item) ContainsNumbers() bool {
 	switch i.Type {
-	case ItemText, ItemInt, ItemFloat:
+	case ItemInt, ItemFloat:
 		return true
 	}
 	for _, r := range i.Val {
@@ -259,7 +255,7 @@ func New(line string) *Lexer {
 			isNumber = false
 			isFloat = false
 
-			if len(items) == 0 || items[len(items)-1].Type == ItemSpace && buff.Len() == 0 {
+			if len(items) == 0 || (items[len(items)-1].Type == ItemSpace && buff.Len() == 0) {
 				if r == '-' {
 					isNumber = true
 				}
@@ -282,7 +278,7 @@ func New(line string) *Lexer {
 		}
 	}
 
-	if items[len(items)-1].Type != ItemEOL {
+	if len(items) == 0 || items[len(items)-1].Type != ItemEOL {
 		items = append(items, Item{Type: ItemEOF})
 	}
 
@@ -296,7 +292,7 @@ func New(line string) *Lexer {
 func (l *Lexer) Next() Item {
 	if l.index < len(l.items) {
 		item := l.items[l.index]
-		if l.items[l.index].Type != ItemEOL {
+		if l.items[l.index].Type != ItemEOL && l.items[l.index].Type != ItemEOF {
 			l.index++
 		}
 		return item
@@ -324,10 +320,10 @@ func (l *Lexer) Peek() Item {
 // the next time .Next() is called.
 func (l *Lexer) SetIndex(i int) {
 	if i < 0 {
-		log.Fatalf("cannot set negative index")
+		panic("cannot set negative index")
 	}
 	if i >= len(l.items) {
-		log.Fatalf("cannot set index outside slice length")
+		panic("cannot set index outside slice length")
 	}
 	l.index = i
 }
@@ -420,7 +416,7 @@ type DecodeList struct {
 	// Must be either ' or ""
 	EntryQuote string
 
-	// EscapeCharater indicates the escape charater for quotes, if there is one.
+	// EscapeCharacter indicates the escape character for quotes, if there is one.
 	EscapeCharacter string
 
 	results []string
@@ -543,7 +539,7 @@ func (d *DecodeList) Decode(l *Lexer) (items []string, err error) {
 							return nil
 						}
 					}
-					return fmt.Errorf("found list entry separator(%s) in a weird place", d.EntryQuote)
+					return fmt.Errorf("found list entry separator(%s) in a weird place", d.Separator)
 				case r == rc:
 					if read == 1 {
 						return fmt.Errorf("the list close character(%s) cannot be the first character in a list", d.RightConstraint)

@@ -340,7 +340,7 @@ func untilEOF(l *lexer) stateFn {
 			last = ItemText
 		}
 	}
-	panic("untilSpace() unexpectantly escaped its 'for loop' without returning")
+	panic("untilEOF() unexpectedly escaped its 'for loop' without returning")
 }
 
 func isInt(s string) bool {
@@ -460,6 +460,13 @@ func (p *Parser) HasError() error {
 	return p.err
 }
 
+// Error records an error in parsing. The ParseFn should immediately return nil.
+// Error will always return a nil ParseFn.
+func (p *Parser) Error(err error) ParseFn {
+	p.err = err
+	return nil
+}
+
 // Errorf records an error in parsing. The ParseFn should immediately return nil.
 // Errorf will always return a nil ParseFn.
 func (p *Parser) Errorf(str string, args ...interface{}) ParseFn {
@@ -470,8 +477,10 @@ func (p *Parser) Errorf(str string, args ...interface{}) ParseFn {
 // Reset will reset the Parsers internal attributes for parsing new input "s" into "val".
 func (p *Parser) Reset(s string) error {
 	p.lex.reset(s)
-	p.lines = p.lines[:]
+	p.lines = p.lines[:0]
 	p.recv = p.lex.items
+	p.pos = 0
+	p.err = nil
 
 	return nil
 }
@@ -635,7 +644,7 @@ func Match(re *regexp.Regexp, s string) (map[string]string, error) {
 
 	matches := re.FindStringSubmatch(s)
 	if len(matches) < 1 {
-		return nil, fmt.Errorf("")
+		return nil, fmt.Errorf("no regex match found")
 	}
 
 	matches = matches[1:]
