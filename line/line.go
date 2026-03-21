@@ -73,7 +73,8 @@ func (i Item) Capitalized() bool {
 	if i.Type != ItemText || len(i.Val) == 0 {
 		return false
 	}
-	return unicode.IsUpper(rune(i.Val[0]))
+	runes := []rune(i.Val)
+	return unicode.IsUpper(runes[0])
 }
 
 // StartsWithLetter indicates if the text begins with a letter.
